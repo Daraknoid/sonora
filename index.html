@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#09090d" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Sonora" />
+  <title>Sonora — Локальный плеер</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./css/app.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Toast Banner -->
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <!-- Main Scrollable Content -->
+    <main class="main-content">
+      <!-- TAB 1: LIBRARY -->
+      <section id="tab-library" class="tab-view active" aria-label="Медиатека">
+        <header class="page-header">
+          <div>
+            <h1 class="page-title">Медиатека</h1>
+            <p id="library-subtitle" class="page-subtitle">0 треков • офлайн</p>
+          </div>
+          <div class="header-actions">
+            <button id="btn-pc-sync" class="pill-btn accent-subtle hidden" type="button" title="Загрузить треки с ПК по Wi-Fi">
+              <svg viewBox="0 0 24 24" class="ico"><path d="M4 6h16v10H4zM2 18h20v2H2z"/></svg>
+              <span>С ПК</span>
+            </button>
+            <button id="btn-add-files" class="pill-btn primary" type="button">
+              <svg viewBox="0 0 24 24" class="ico"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>
+              <span>Треки</span>
+            </button>
+          </div>
+        </header>
+
+        <div class="search-row">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" class="ico muted"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+            <input id="library-search" type="search" placeholder="Поиск по названию, артисту, альбому..." autocomplete="off" />
+          </div>
+          <select id="library-sort" class="sort-select" aria-label="Сортировка">
+            <option value="recent">Новые</option>
+            <option value="title">Название</option>
+            <option value="artist">Артист</option>
+          </select>
+        </div>
+
+        <div id="library-quick-bar" class="quick-bar hidden">
+          <button id="btn-play-all" class="action-chip" type="button">
+            <svg viewBox="0 0 24 24" class="ico"><path d="M8 5v14l11-7z"/></svg>
+            <span>Слушать всё</span>
+          </button>
+          <button id="btn-shuffle-all" class="action-chip" type="button">
+            <svg viewBox="0 0 24 24" class="ico"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>
+            <span>Перемешать</span>
+          </button>
+        </div>
+
+        <div id="library-list" class="track-list"></div>
+
+        <div id="library-empty" class="empty-state">
+          <div class="empty-icon">♫</div>
+          <h2>Медиатека пуста</h2>
+          <p>Добавь аудиофайлы (MP3, M4A, FLAC, WAV) из «Файлов» iPhone или передай их по Wi-Fi с ПК — они сохранятся офлайн.</p>
+          <div class="empty-actions">
+            <button id="btn-empty-add" class="pill-btn primary lg" type="button">Выбрать аудиофайлы</button>
+            <button id="btn-empty-pc" class="pill-btn secondary lg hidden" type="button">Загрузить с ПК по Wi-Fi</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: PLAYLISTS -->
+      <section id="tab-playlists" class="tab-view" aria-label="Плейлисты">
+        <div id="playlists-overview">
+          <header class="page-header">
+            <div>
+              <h1 class="page-title">Плейлисты</h1>
+              <p id="playlists-subtitle" class="page-subtitle">0 плейлистов</p>
+            </div>
+            <button id="btn-new-playlist" class="pill-btn primary" type="button">
+              <svg viewBox="0 0 24 24" class="ico"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>
+              <span>Создать</span>
+            </button>
+          </header>
+
+          <div id="playlists-grid" class="playlist-list"></div>
+
+          <div id="playlists-empty" class="empty-state">
+            <div class="empty-icon">☰</div>
+            <h2>Нет плейлистов</h2>
+            <p>Создай свой плейлист или перенеси структуру плейлистов из Яндекс Музыки во вкладке «Перенос».</p>
+            <div class="empty-actions">
+              <button id="btn-go-import" class="pill-btn primary lg" type="button">Перенести из Яндекс Музыки</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Playlist Detail View -->
+        <div id="playlist-detail" class="hidden">
+          <div class="detail-top">
+            <button id="btn-back-playlists" class="back-btn" type="button">
+              <svg viewBox="0 0 24 24" class="ico"><path d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
+              <span>Плейлисты</span>
+            </button>
+            <div class="detail-top-actions">
+              <button id="btn-pl-rematch" class="icon-btn" type="button" title="Найти локальные файлы для треков">
+                <svg viewBox="0 0 24 24" class="ico"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+              </button>
+              <button id="btn-pl-more" class="icon-btn" type="button" title="Действия с плейлистом">
+                <svg viewBox="0 0 24 24" class="ico"><path d="M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="pl-hero">
+            <div id="pl-detail-cover" class="pl-hero-cover">♫</div>
+            <div class="pl-hero-info">
+              <span id="pl-detail-badge" class="badge yandex hidden">Яндекс Музыка</span>
+              <h2 id="pl-detail-title">Плейлист</h2>
+              <p id="pl-detail-stats" class="muted-text">0 треков</p>
+            </div>
+          </div>
+
+          <div class="quick-bar">
+            <button id="btn-pl-play" class="action-chip primary-tint" type="button">
+              <svg viewBox="0 0 24 24" class="ico"><path d="M8 5v14l11-7z"/></svg>
+              <span>Слушать</span>
+            </button>
+            <button id="btn-pl-shuffle" class="action-chip" type="button">
+              <svg viewBox="0 0 24 24" class="ico"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>
+              <span>Перемешать</span>
+            </button>
+            <button id="btn-pl-add-track" class="action-chip" type="button">
+              <svg viewBox="0 0 24 24" class="ico"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>
+              <span>Трек</span>
+            </button>
+          </div>
+
+          <div id="pl-detail-tracks" class="track-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: YANDEX MUSIC IMPORT -->
+      <section id="tab-import" class="tab-view" aria-label="Перенос из Яндекс Музыки">
+        <header class="page-header">
+          <div>
+            <h1 class="page-title">Перенос из ЯМ</h1>
+            <p class="page-subtitle">Импорт плейлистов CSV / JSON / текстом</p>
+          </div>
+        </header>
+
+        <div class="glass-card info-card">
+          <div class="info-card-head">
+            <span class="badge yandex">Как это работает</span>
+          </div>
+          <p class="small-text">
+            1. Экспортируй список треков плейлиста из Яндекс Музыки в <strong>CSV</strong>, <strong>JSON</strong> (через сервис переноса плейлистов или экспорт списка) либо скопируй списком вида <code>Исполнитель - Название</code>.<br />
+            2. Загрузи файл или вставь текст ниже — Sonora создаст плейлист и <strong>автоматически свяжет</strong> треки с твоими локальными MP3/M4A/FLAC.<br />
+            3. Недостающие треки можно привязать позже в 1 касание — при добавлении новых файлов совпадения ищутся автоматически.
+          </p>
+        </div>
+
+        <div class="glass-card form-card">
+          <label class="field-label" for="import-pl-name">Название плейлиста (необязательно для CSV/JSON)</label>
+          <input id="import-pl-name" class="text-input" type="text" placeholder="Например: Мне нравится (Яндекс Музыка)" />
+
+          <div class="import-file-row">
+            <button id="btn-pick-import-file" class="pill-btn primary full" type="button">
+              <svg viewBox="0 0 24 24" class="ico"><path d="M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z"/></svg>
+              <span>Загрузить файл CSV / JSON / TXT</span>
+            </button>
+          </div>
+
+          <div class="divider-label"><span>или вставь список вручную</span></div>
+
+          <textarea id="import-textarea" class="text-area" rows="6" placeholder="Исполнитель - Название трека&#10;Кино - Группа крови&#10;Zivert - Life&#10;или вставь содержимое CSV / JSON..."></textarea>
+
+          <div class="form-actions">
+            <button id="btn-run-import" class="pill-btn primary full" type="button">Импортировать и сопоставить</button>
+            <button id="btn-demo-import" class="pill-btn secondary full" type="button">Загрузить пример плейлиста</button>
+          </div>
+        </div>
+
+        <div class="glass-card form-card">
+          <h3 class="card-title">Резервная копия и диагностика</h3>
+          <p class="small-text muted-text">Сохрани все свои плейлисты в JSON или повторно сопоставь все плейлисты с медиатекой.</p>
+          <div class="form-actions row">
+            <button id="btn-rematch-all" class="pill-btn secondary" type="button">Сопоставить всё</button>
+            <button id="btn-export-backup" class="pill-btn secondary" type="button">Экспорт JSON</button>
+          </div>
+          <p id="storage-info" class="tiny-text muted-text"></p>
+        </div>
+      </section>
+
+      <!-- TAB 4: QUEUE -->
+      <section id="tab-queue" class="tab-view" aria-label="Очередь">
+        <header class="page-header">
+          <div>
+            <h1 class="page-title">Очередь</h1>
+            <p id="queue-subtitle" class="page-subtitle">Пусто</p>
+          </div>
+          <button id="btn-clear-queue" class="pill-btn secondary" type="button">Очистить далее</button>
+        </header>
+
+        <div id="queue-now-section" class="hidden">
+          <div class="section-label">Сейчас играет</div>
+          <div id="queue-now-card" class="track-list"></div>
+        </div>
+
+        <div id="queue-next-section" class="hidden">
+          <div class="section-label">Далее в очереди</div>
+          <div id="queue-next-list" class="track-list"></div>
+        </div>
+
+        <div id="queue-empty" class="empty-state">
+          <div class="empty-icon">≡</div>
+          <h2>Очередь пуста</h2>
+          <p>Запусти любой трек из медиатеки или добавь композиции через меню «•••».</p>
+        </div>
+      </section>
+    </main>
+
+    <!-- FLOATING MINI PLAYER -->
+    <div id="mini-player" class="mini-player hidden" role="region" aria-label="Мини-плеер">
+      <div class="mini-progress-track">
+        <div id="mini-progress-fill" class="mini-progress-fill"></div>
+      </div>
+      <div class="mini-player-inner">
+        <div id="mini-open-trigger" class="mini-track-tap">
+          <div id="mini-cover" class="mini-cover">♫</div>
+          <div class="mini-meta">
+            <div id="mini-title" class="mini-title">Не выбрано</div>
+            <div id="mini-artist" class="mini-artist">—</div>
+          </div>
+        </div>
+        <div class="mini-controls">
+          <button id="mini-play-btn" class="icon-btn lg" type="button" aria-label="Воспроизвести / Пауза"></button>
+          <button id="mini-next-btn" class="icon-btn" type="button" aria-label="Следующий трек">
+            <svg viewBox="0 0 24 24" class="ico"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- iOS BOTTOM TAB BAR -->
+    <nav class="tab-bar" aria-label="Навигация">
+      <button class="tab-btn active" data-tab="library" type="button">
+        <svg viewBox="0 0 24 24" class="ico"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>
+        <span>Медиатека</span>
+      </button>
+      <button class="tab-btn" data-tab="playlists" type="button">
+        <svg viewBox="0 0 24 24" class="ico"><path d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z"/></svg>
+        <span>Плейлисты</span>
+      </button>
+      <button class="tab-btn" data-tab="import" type="button">
+        <svg viewBox="0 0 24 24" class="ico"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+        <span>Перенос</span>
+      </button>
+      <button class="tab-btn" data-tab="queue" type="button">
+        <svg viewBox="0 0 24 24" class="ico"><path d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z"/></svg>
+        <span>Очередь</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- FULL-SCREEN NOW PLAYING SHEET -->
+  <div id="now-playing" class="now-playing" aria-hidden="true">
+    <div id="np-backdrop" class="np-backdrop"></div>
+    <div class="np-content">
+      <div class="np-top-bar">
+        <button id="np-close" class="icon-btn" type="button" aria-label="Свернуть плеер">
+          <svg viewBox="0 0 24 24" class="ico"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg>
+        </button>
+        <div class="np-top-center">
+          <span class="np-grabber"></span>
+          <span id="np-sleep-badge" class="sleep-badge hidden"></span>
+        </div>
+        <div class="np-top-actions">
+          <button id="np-sleep-btn" class="icon-btn" type="button" aria-label="Таймер сна" title="Таймер сна">
+            <svg viewBox="0 0 24 24" class="ico"><path d="M12.34 2.02C6.59 1.82 2 6.42 2 12c0 5.52 4.48 10 10 10 3.71 0 6.93-2.02 8.66-5.02-7.51-.25-12.09-8.43-8.32-14.96z"/></svg>
+          </button>
+          <button id="np-edit-btn" class="icon-btn" type="button" aria-label="Редактировать трек и текст" title="Обложка, теги и текст">
+            <svg viewBox="0 0 24 24" class="ico"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1.003 1.003 0 0 0 0-1.42l-2.34-2.34a1.003 1.003 0 0 0-1.42 0l-1.83 1.83 3.75 3.75 1.84-1.82z"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Artwork OR Lyrics Stage -->
+      <div class="np-stage">
+        <div id="np-art-pane" class="np-art-pane">
+          <div id="np-cover" class="np-cover">♫</div>
+        </div>
+        <div id="np-lyrics-pane" class="np-lyrics-pane hidden">
+          <div id="np-lyrics-scroll" class="np-lyrics-scroll"></div>
+          <div id="np-lyrics-empty" class="np-lyrics-empty hidden">
+            <p>Текст песни не добавлен</p>
+            <button id="btn-add-lyrics-quick" class="pill-btn secondary" type="button">Добавить текст или .LRC</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Track Meta + Mode Toggle -->
+      <div class="np-meta-row">
+        <div class="np-meta-text">
+          <h2 id="np-title">Название трека</h2>
+          <p id="np-artist">Исполнитель</p>
+        </div>
+        <button id="np-lyrics-toggle" class="icon-btn pill-icon" type="button" aria-label="Текст песни" title="Текст песни">
+          <svg viewBox="0 0 24 24" class="ico"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-3 10H7v-2h10v2zm-4 3H7v-2h6v2zm4-6H7V7h10v2z"/></svg>
+        </button>
+      </div>
+
+      <!-- Scrubber -->
+      <div class="np-scrubber">
+        <input id="np-seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Позиция воспроизведения" />
+        <div class="np-times">
+          <span id="np-time-cur">0:00</span>
+          <span id="np-time-rem">-0:00</span>
+        </div>
+      </div>
+
+      <!-- Main Transport Controls -->
+      <div class="np-controls">
+        <button id="np-shuffle" class="icon-btn" type="button" aria-label="Перемешать">
+          <svg viewBox="0 0 24 24" class="ico"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>
+        </button>
+        <button id="np-prev" class="icon-btn xl" type="button" aria-label="Предыдущий">
+          <svg viewBox="0 0 24 24" class="ico"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+        </button>
+        <button id="np-play" class="play-fab" type="button" aria-label="Воспроизвести / Пауза"></button>
+        <button id="np-next" class="icon-btn xl" type="button" aria-label="Следующий">
+          <svg viewBox="0 0 24 24" class="ico"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+        </button>
+        <button id="np-repeat" class="icon-btn" type="button" aria-label="Повтор"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL BACKDROP & DIALOGS -->
+  <div id="modal-overlay" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div id="modal-sheet" class="modal-sheet"></div>
+  </div>
+
+  <!-- Hidden File Inputs -->
+  <input id="file-audio-input" type="file" accept="audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg" multiple class="hidden" />
+  <input id="file-single-audio-input" type="file" accept="audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg" class="hidden" />
+  <input id="file-import-input" type="file" accept=".csv,.tsv,.json,.txt,text/csv,application/json,text/plain" class="hidden" />
+  <input id="file-cover-input" type="file" accept="image/*" class="hidden" />
+  <input id="file-lyrics-input" type="file" accept=".lrc,.txt,text/plain" class="hidden" />
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

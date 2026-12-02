@@ -1,0 +1,26 @@
+{
+  "name": "Sonora — Локальный плеер",
+  "short_name": "Sonora",
+  "description": "Офлайн музыкальный плеер для iPhone с переносом плейлистов из Яндекс Музыки, текстами и обложками",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#09090d",
+  "theme_color": "#09090d",
+  "lang": "ru",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
