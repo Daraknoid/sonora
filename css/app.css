@@ -1251,3 +1251,256 @@ input, textarea {
 .toast.show {
   transform: translate(-50%, 0);
 }
+
+/* ---------- MY WAVE ("Моя волна") ---------- */
+.wave-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  padding: 16px;
+  margin-bottom: 14px;
+  background: linear-gradient(135deg, #251238 0%, #3a1230 48%, #1a1b3a 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+}
+
+.wave-orb {
+  position: absolute;
+  width: 210px;
+  height: 210px;
+  border-radius: 50%;
+  top: -65px;
+  right: -35px;
+  background: radial-gradient(circle, rgba(255, 204, 0, 0.72) 0%, rgba(250, 45, 72, 0.58) 46%, transparent 72%);
+  filter: blur(22px);
+  opacity: 0.75;
+  pointer-events: none;
+  animation: waveFloat 9s ease-in-out infinite alternate;
+}
+
+.wave-orb.orb-2 {
+  width: 190px;
+  height: 190px;
+  top: auto;
+  right: auto;
+  bottom: -80px;
+  left: -30px;
+  background: radial-gradient(circle, rgba(114, 90, 255, 0.68) 0%, rgba(250, 45, 72, 0.42) 55%, transparent 75%);
+  animation-delay: -4s;
+  animation-duration: 11s;
+}
+
+.wave-card.playing .wave-orb {
+  animation: wavePulse 3.6s ease-in-out infinite alternate;
+  opacity: 0.96;
+}
+
+@keyframes waveFloat {
+  0% { transform: translate(0, 0) scale(1); }
+  100% { transform: translate(-18px, 14px) scale(1.16); }
+}
+
+@keyframes wavePulse {
+  0% { transform: translate(0, 0) scale(0.95); }
+  50% { transform: translate(-14px, 10px) scale(1.25); }
+  100% { transform: translate(10px, -8px) scale(1.08); }
+}
+
+.wave-card-content {
+  position: relative;
+  z-index: 2;
+}
+
+.wave-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.wave-pill {
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #fff;
+}
+
+.wave-tune-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #fff;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wave-tune-btn .ico {
+  width: 15px;
+  height: 15px;
+}
+
+.wave-tune-btn:active {
+  transform: scale(0.95);
+}
+
+.wave-card-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.wave-play-btn {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: none;
+  background: #fff;
+  color: #111;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  transition: transform 0.14s ease;
+}
+
+.wave-play-btn:active {
+  transform: scale(0.92);
+}
+
+.wave-play-btn .ico {
+  width: 28px;
+  height: 28px;
+}
+
+.wave-card-text {
+  min-width: 0;
+}
+
+.wave-card-title {
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #fff;
+}
+
+.wave-card-sub {
+  margin-top: 3px;
+  font-size: 13.5px;
+  color: rgba(255, 255, 255, 0.8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wave-live-badge {
+  border: 1px solid rgba(255, 204, 0, 0.45);
+  background: linear-gradient(135deg, rgba(255, 204, 0, 0.22), rgba(250, 45, 72, 0.25));
+  color: #ffe375;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.np-meta-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+#np-like-btn.liked {
+  background: var(--accent);
+  color: #fff;
+}
+
+#np-dislike-btn.disliked {
+  background: rgba(255, 69, 58, 0.28);
+  color: #ff6961;
+}
+
+.track-like-dot {
+  color: var(--accent);
+  font-size: 12px;
+  margin-right: 4px;
+}
+
+/* Wave Settings Chips */
+.chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.wave-chip {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 9px 14px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.wave-chip:active {
+  transform: scale(0.95);
+}
+
+.wave-chip.selected {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.wave-mode-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.wave-mode-card {
+  text-align: left;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 14px;
+  padding: 11px 12px;
+  cursor: pointer;
+}
+
+.wave-mode-card.selected {
+  background: rgba(250, 45, 72, 0.18);
+  border-color: var(--accent);
+}
+
+.wave-mode-card strong {
+  display: block;
+  font-size: 14px;
+  margin-bottom: 3px;
+}
+
+.wave-mode-card span {
+  display: block;
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--text-muted);
+}

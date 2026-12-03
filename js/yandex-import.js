@@ -132,7 +132,22 @@ export function parseImportInput(rawText, fileName = '', defaultPlaylistName = '
     : '';
   const fallbackName = defaultPlaylistName.trim() || baseName || 'Плейлист из Яндекс Музыки';
 
-  // 1. JSON detection
+  // 1. M3U / M3U8 playlist detection (exported from Android / PC local players)
+  if (lowerName.endsWith('.m3u') || lowerName.endsWith('.m3u8') || trimmed.startsWith('#EXTM3U')) {
+    const items = parseM3UTracks(trimmed);
+    if (items.length > 0) {
+      return [{
+        id: generateId('pl'),
+        name: fallbackName,
+        source: 'yandex',
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        items
+      }];
+    }
+  }
+
+  // 2. JSON detection
   if (lowerName.endsWith('.json') || trimmed.startsWith('{') || trimmed.startsWith('[')) {
     try {
       const parsed = JSON.parse(trimmed);
@@ -144,7 +159,7 @@ export function parseImportInput(rawText, fileName = '', defaultPlaylistName = '
     }
   }
 
-  // 2. CSV / TSV detection
+  // 3. CSV / TSV detection
   if (lowerName.endsWith('.csv') || lowerName.endsWith('.tsv') || looksLikeCSV(trimmed)) {
     const playlists = parseCSVPlaylists(trimmed, fallbackName);
     if (playlists.length > 0 && playlists.some((p) => p.items.length > 0)) {
@@ -152,10 +167,23 @@ export function parseImportInput(rawText, fileName = '', defaultPlaylistName = '
     }
   }
 
-  // 3. Plain text ("Исполнитель - Название")
+  // 4. Direct copy-paste from Yandex Music web page (Title / Artist / MM:SS blocks)
+  const webCopied = parseYandexWebPaste(trimmed);
+  if (webCopied.length >= 2) {
+    return [{
+      id: generateId('pl'),
+      name: fallbackName,
+      source: 'yandex',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      items: webCopied
+    }];
+  }
+
+  // 5. Plain text ("Исполнитель - Название")
   const items = parsePlainTextTracks(trimmed);
   if (items.length === 0) {
-    throw new Error('Не удалось распознать треки. Используй CSV, JSON или список строк вида «Исполнитель - Название».');
+    throw new Error('Не удалось распознать треки. Вставь скопированный список со страницы Яндекс Музыки, M3U/CSV/JSON или строки «Исполнитель - Название».');
   }
   return [{
     id: generateId('pl'),
@@ -165,6 +193,89 @@ export function parseImportInput(rawText, fileName = '', defaultPlaylistName = '
     updatedAt: Date.now(),
     items
   }];
+}
+
+function parseM3UTracks(text) {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const items = [];
+  let pendingMeta = null;
+
+  for (const line of lines) {
+    if (line.startsWith('#EXTINF:')) {
+      const comma = line.indexOf(',');
+      if (comma >= 0) pendingMeta = line.slice(comma + 1).trim();
+      continue;
+    }
+    if (line.startsWith('#')) continue;
+
+    const raw = pendingMeta || line.split(/[\\/]/).pop().replace(/\.[^/.]+$/, '').replace(/_/g, ' ');
+    pendingMeta = null;
+    const parsed = splitArtistTitle(raw);
+    if (parsed) items.push(parsed);
+  }
+  return items;
+}
+
+/**
+ * Parses raw text copied directly from music.yandex.ru playlist page (Ctrl+C -> Ctrl+V),
+ * where tracks appear as: Title \n Artist \n 3:45 (with optional index/noise lines).
+ */
+function parseYandexWebPaste(text) {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const durRe = /^\d{1,2}:\d{2}$/;
+  const noiseRe = /^(слушать|скачать|нравится|поделиться|ещё|трек|исполнитель|альбом|длительность|E|explicit|\d{1,4})$/i;
+
+  const durationIndices = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (durRe.test(lines[i])) durationIndices.push(i);
+  }
+  if (durationIndices.length < 2) return [];
+
+  const items = [];
+  let prevEnd = -1;
+  for (const dIdx of durationIndices) {
+    const chunk = lines
+      .slice(prevEnd + 1, dIdx)
+      .filter((l) => !noiseRe.test(l) && !durRe.test(l));
+    prevEnd = dIdx;
+    if (chunk.length >= 2) {
+      const title = chunk[chunk.length - 2];
+      const artist = chunk[chunk.length - 1];
+      items.push({
+        id: generateId('item'),
+        title,
+        artist,
+        album: '',
+        trackId: null
+      });
+    } else if (chunk.length === 1) {
+      const parsed = splitArtistTitle(chunk[0]);
+      if (parsed) items.push(parsed);
+    }
+  }
+  return items;
+}
+
+function splitArtistTitle(raw) {
+  const line = (raw || '').replace(/^\d{1,4}[\s.)]+/, '').trim();
+  if (!line) return null;
+  let artist = '';
+  let title = line;
+  for (const sep of [' — ', ' – ', ' - ', ' —', '— ']) {
+    const idx = line.indexOf(sep);
+    if (idx > 0 && idx < line.length - sep.length) {
+      artist = line.slice(0, idx).trim();
+      title = line.slice(idx + sep.length).trim();
+      break;
+    }
+  }
+  return {
+    id: generateId('item'),
+    title: title || line,
+    artist: artist || 'Неизвестный исполнитель',
+    album: '',
+    trackId: null
+  };
 }
 
 function looksLikeCSV(text) {

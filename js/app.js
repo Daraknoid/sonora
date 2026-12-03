@@ -12,6 +12,7 @@ import {
 } from './db.js';
 import { parseAudioFile, parseLyrics, resizeImageBlobToDataUrl } from './tags.js';
 import { parseImportInput, rematchAllPlaylists, findBestLocalMatch } from './yandex-import.js';
+import { generateWaveBatch, getWaveSummaryLabel, WAVE_MODES, WAVE_MOODS } from './wave.js';
 import { PlayerEngine } from './player.js';
 
 const SVG_PLAY = '<svg viewBox="0 0 24 24" class="ico"><path d="M8 5v14l11-7z"/></svg>';
@@ -87,6 +88,22 @@ async function boot() {
   bindPlayerEvents();
 
   await reloadData();
+  player.setWaveRefillProvider((neededCount) => {
+    const seed = player.waveSeedTrackId ? player.tracksById.get(player.waveSeedTrackId) : null;
+    const recentExclude = player.queue.slice(Math.max(0, player.currentIndex - 12));
+    const lastId = player.queue[player.queue.length - 1];
+    const lastTr = lastId ? player.tracksById.get(lastId) : player.currentTrack;
+    return generateWaveBatch({
+      tracks: state.tracks,
+      playlists: state.playlists,
+      config: player.waveConfig,
+      excludeIds: recentExclude,
+      lastArtist: lastTr?.artist || '',
+      seedTrack: seed,
+      sessionPenalties: player.waveSessionPenalties,
+      count: neededCount
+    });
+  });
   await player.init(state.tracks);
   renderAll();
   updateStorageInfo();
@@ -139,6 +156,23 @@ function bindUI() {
   // Tabs
   document.querySelectorAll('.tab-btn').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+
+  // My Wave controls
+  $('btn-wave-play').addEventListener('click', () => {
+    if (player.waveActive) {
+      player.togglePlay();
+    } else {
+      startMyWave();
+    }
+  });
+  $('btn-wave-settings').addEventListener('click', openWaveSettingsModal);
+  $('np-wave-badge').addEventListener('click', openWaveSettingsModal);
+  $('np-like-btn').addEventListener('click', () => {
+    if (player.currentTrack) toggleTrackLike(player.currentTrack);
+  });
+  $('np-dislike-btn').addEventListener('click', () => {
+    if (player.currentTrack) dislikeTrack(player.currentTrack);
   });
 
   // Library controls
@@ -319,11 +353,36 @@ function bindUI() {
 
 function bindPlayerEvents() {
   player.addEventListener('state', () => {
+    renderWaveCard();
     renderMiniPlayer();
     renderNowPlaying();
     renderLibrary();
     renderPlaylists();
     renderQueue();
+  });
+
+  player.addEventListener('track-completed', async (e) => {
+    const tr = state.tracks.find((t) => t.id === e.detail.trackId);
+    if (!tr) return;
+    const updated = {
+      ...tr,
+      playCount: (tr.playCount || 0) + 1,
+      lastPlayedAt: Date.now()
+    };
+    await updateTrackMeta(updated).catch(() => {});
+    await reloadData();
+  });
+
+  player.addEventListener('track-skipped', async (e) => {
+    const tr = state.tracks.find((t) => t.id === e.detail.trackId);
+    if (!tr) return;
+    const updated = {
+      ...tr,
+      skipCount: (tr.skipCount || 0) + 1,
+      lastPlayedAt: Date.now()
+    };
+    await updateTrackMeta(updated).catch(() => {});
+    await reloadData();
   });
 
   player.addEventListener('time', (e) => {
@@ -359,11 +418,157 @@ function switchTab(tab) {
 }
 
 function renderAll() {
+  renderWaveCard();
   renderLibrary();
   renderPlaylists();
   renderQueue();
   renderMiniPlayer();
   renderNowPlaying();
+}
+
+// ---------- My Wave ("Моя волна") ----------
+
+function renderWaveCard() {
+  const card = $('wave-card');
+  const hasTracks = state.tracks.length > 0;
+  card.classList.toggle('playing', player.waveActive && player.isPlaying);
+  $('btn-wave-play').innerHTML = (player.waveActive && player.isPlaying) ? SVG_PAUSE : SVG_PLAY;
+
+  const seed = player.waveSeedTrackId ? player.tracksById.get(player.waveSeedTrackId) : null;
+  const label = getWaveSummaryLabel(player.waveConfig, seed);
+  $('wave-card-title').textContent = player.waveActive ? 'Моя волна играет' : 'Моя волна';
+
+  if (!hasTracks) {
+    $('wave-card-sub').textContent = 'Добавь локальные треки, чтобы запустить поток';
+  } else if (player.waveActive && player.currentTrack) {
+    $('wave-card-sub').textContent = `${label} • ${player.currentTrack.artist} — ${player.currentTrack.title}`;
+  } else {
+    const likedCount = state.tracks.filter((t) => t.liked).length;
+    const hint = likedCount > 0 ? `лайков: ${likedCount}` : 'подстраивается под тебя';
+    $('wave-card-sub').textContent = `${label} • ${hint}`;
+  }
+}
+
+async function startMyWave(seedTrack = null) {
+  const usable = state.tracks.filter((t) => !t.disliked);
+  if (usable.length === 0) {
+    showToast(state.tracks.length === 0 ? 'Сначала добавь треки в Медиатеку' : 'Все треки скрыты дизлайком — сбрось их в настройках Волны');
+    return;
+  }
+
+  const batch = generateWaveBatch({
+    tracks: state.tracks,
+    playlists: state.playlists,
+    config: player.waveConfig,
+    excludeIds: seedTrack ? [seedTrack.id] : [],
+    lastArtist: seedTrack?.artist || '',
+    seedTrack,
+    count: 12
+  });
+
+  const initialQueue = seedTrack ? [seedTrack.id, ...batch] : batch;
+  if (initialQueue.length === 0) return;
+
+  await player.startWave(initialQueue, { seedTrackId: seedTrack?.id || null });
+  const label = getWaveSummaryLabel(player.waveConfig, seedTrack);
+  showToast(`Моя волна: ${label}`);
+}
+
+async function toggleTrackLike(track) {
+  const nextLiked = !track.liked;
+  const updated = {
+    ...track,
+    liked: nextLiked,
+    disliked: nextLiked ? false : Boolean(track.disliked)
+  };
+  await updateTrackMeta(updated);
+  await reloadData();
+  renderAll();
+  showToast(nextLiked ? '❤️ Добавлено в любимое (учту в Волне)' : 'Лайк убран');
+}
+
+async function dislikeTrack(track) {
+  const nextDisliked = !track.disliked;
+  const updated = {
+    ...track,
+    disliked: nextDisliked,
+    liked: nextDisliked ? false : Boolean(track.liked)
+  };
+  await updateTrackMeta(updated);
+  player.recordSessionArtistPenalty(track.artist);
+  await reloadData();
+  renderAll();
+  if (nextDisliked) {
+    showToast('👎 Скрыто из Моей волны');
+    if (player.currentTrack?.id === track.id && player.queue.length > 1) {
+      player.next(false);
+    }
+  } else {
+    showToast('Трек снова доступен в Моей волне');
+  }
+}
+
+function openWaveSettingsModal() {
+  let draftMode = player.waveConfig.mode || 'taste';
+  let draftMood = player.waveConfig.mood || 'any';
+  const dislikedCount = state.tracks.filter((t) => t.disliked).length;
+
+  const renderContent = () => {
+    openModal(`
+      <h3 class="modal-title">Настройка Моей волны</h3>
+      <label class="field-label">Характер подборки</label>
+      <div class="wave-mode-grid">
+        ${WAVE_MODES.map((m) => `
+          <button type="button" class="wave-mode-card ${draftMode === m.id ? 'selected' : ''}" data-mode="${m.id}">
+            <strong>${esc(m.label)}</strong>
+            <span>${esc(m.desc)}</span>
+          </button>
+        `).join('')}
+      </div>
+      <label class="field-label">Настроение</label>
+      <div class="chip-group">
+        ${WAVE_MOODS.map((m) => `
+          <button type="button" class="wave-chip ${draftMood === m.id ? 'selected' : ''}" data-mood="${m.id}">${esc(m.label)}</button>
+        `).join('')}
+      </div>
+      ${dislikedCount > 0 ? `<button id="wave-reset-dislikes" class="sheet-btn danger" style="margin-bottom:10px;" type="button">Вернуть скрытые треки (${dislikedCount})</button>` : ''}
+      <div class="form-actions row">
+        <button id="wave-cfg-cancel" class="pill-btn secondary" type="button">Отмена</button>
+        <button id="wave-cfg-apply" class="pill-btn primary" type="button">Запустить волну</button>
+      </div>
+    `);
+
+    document.querySelectorAll('.wave-mode-card').forEach((btn) => {
+      btn.onclick = () => {
+        draftMode = btn.dataset.mode;
+        renderContent();
+      };
+    });
+    document.querySelectorAll('.wave-chip').forEach((btn) => {
+      btn.onclick = () => {
+        draftMood = btn.dataset.mood;
+        renderContent();
+      };
+    });
+    if ($('wave-reset-dislikes')) {
+      $('wave-reset-dislikes').onclick = async () => {
+        for (const t of state.tracks.filter((x) => x.disliked)) {
+          await updateTrackMeta({ ...t, disliked: false });
+        }
+        await reloadData();
+        closeModal();
+        showToast('Скрытые треки возвращены в Мою волну');
+      };
+    }
+    $('wave-cfg-cancel').onclick = closeModal;
+    $('wave-cfg-apply').onclick = async () => {
+      player.setWaveConfig({ mode: draftMode, mood: draftMood });
+      closeModal();
+      await startMyWave(null);
+    };
+  };
+
+  renderContent();
 }
 
 // ---------- Audio File Import ----------
@@ -460,6 +665,7 @@ function renderLibrary() {
           <div class="track-sub">${esc(t.artist)}${t.album ? ' • ' + esc(t.album) : ''}</div>
         </div>
         <div class="track-right">
+          ${t.liked ? '<span class="track-like-dot" title="В любимом">♥</span>' : ''}
           <span class="track-dur">${t.duration ? formatTime(t.duration) : ''}</span>
           <button class="icon-btn track-more-btn" type="button" data-more-id="${esc(t.id)}" aria-label="Меню трека">${SVG_MORE}</button>
         </div>
@@ -816,6 +1022,18 @@ function renderNowPlaying() {
   $('np-repeat').innerHTML = player.repeat === 'one' ? SVG_REPEAT_ONE : SVG_REPEAT_OFF;
   $('np-repeat').classList.toggle('active', player.repeat !== 'off');
 
+  $('np-like-btn').classList.toggle('liked', Boolean(tr.liked));
+  $('np-dislike-btn').classList.toggle('disliked', Boolean(tr.disliked));
+
+  const waveBadge = $('np-wave-badge');
+  if (player.waveActive) {
+    const seed = player.waveSeedTrackId ? player.tracksById.get(player.waveSeedTrackId) : null;
+    waveBadge.textContent = `Моя волна • ${getWaveSummaryLabel(player.waveConfig, seed)}`;
+    waveBadge.classList.remove('hidden');
+  } else {
+    waveBadge.classList.add('hidden');
+  }
+
   const sleepBadge = $('np-sleep-badge');
   if (player.sleepEndsAt && player.sleepEndsAt > Date.now()) {
     const mins = Math.max(1, Math.ceil((player.sleepEndsAt - Date.now()) / 60000));
@@ -904,16 +1122,26 @@ function openTrackActionSheet(track, playlistContext = null) {
     <h3 class="modal-title">${esc(track.title)}</h3>
     <p class="small-text muted-text" style="margin-bottom: 14px;">${esc(track.artist)}</p>
     <div class="sheet-actions">
+      <button class="sheet-btn" id="act-wave-seed" type="button" style="background: linear-gradient(135deg, rgba(255,204,0,0.2), rgba(250,45,72,0.25));">Запустить Мою волну по треку</button>
+      <button class="sheet-btn" id="act-like" type="button">${track.liked ? 'Убрать из любимого (♥)' : 'Нравится (учесть в Волне ♥)'}</button>
       <button class="sheet-btn" id="act-play-next" type="button">Играть следующим</button>
       <button class="sheet-btn" id="act-add-queue" type="button">Добавить в конец очереди</button>
       <button class="sheet-btn" id="act-add-pl" type="button">Добавить в плейлист</button>
-      <button class="sheet-btn" id="act-edit" type="button">Обложка, теги и текст песни</button>
+      <button class="sheet-btn" id="act-edit" type="button">Обложка, теги, настроение и текст</button>
       ${playlistContext ? '<button class="sheet-btn danger" id="act-rm-pl" type="button">Убрать из этого плейлиста</button>' : ''}
       <button class="sheet-btn danger" id="act-delete" type="button">Удалить файл из медиатеки</button>
       <button class="sheet-btn" id="act-cancel" type="button">Отмена</button>
     </div>
   `);
 
+  $('act-wave-seed').onclick = async () => {
+    closeModal();
+    await startMyWave(track);
+  };
+  $('act-like').onclick = async () => {
+    closeModal();
+    await toggleTrackLike(track);
+  };
   $('act-play-next').onclick = () => {
     player.playNextInQueue(track.id);
     closeModal();
@@ -968,6 +1196,14 @@ function openTrackEditorModal(track, focusLyrics = false) {
     <input id="edit-artist" class="text-input" value="${esc(track.artist)}" />
     <label class="field-label">Альбом</label>
     <input id="edit-album" class="text-input" value="${esc(track.album || '')}" />
+    <label class="field-label">Настроение (для Моей волны)</label>
+    <select id="edit-mood" class="text-input">
+      <option value="any" ${(!track.mood || track.mood === 'any') ? 'selected' : ''}>Автоопределение</option>
+      <option value="energetic" ${track.mood === 'energetic' ? 'selected' : ''}>Бодрое</option>
+      <option value="chill" ${track.mood === 'chill' ? 'selected' : ''}>Спокойное</option>
+      <option value="sad" ${track.mood === 'sad' ? 'selected' : ''}>Грустное</option>
+      <option value="drive" ${track.mood === 'drive' ? 'selected' : ''}>В дорогу</option>
+    </select>
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
       <label class="field-label" style="margin:0;">Текст песни (обычный или .LRC)</label>
       <button id="edit-load-lrc" class="link-pill" type="button">Загрузить .LRC / .TXT</button>
@@ -1005,6 +1241,7 @@ function openTrackEditorModal(track, focusLyrics = false) {
       title: $('edit-title').value.trim() || track.title,
       artist: $('edit-artist').value.trim() || 'Неизвестный исполнитель',
       album: $('edit-album').value.trim(),
+      mood: $('edit-mood').value || 'any',
       lyrics: $('edit-lyrics').value,
       coverDataUrl: draftCover
     };

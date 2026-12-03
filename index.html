@@ -39,6 +39,30 @@
           </div>
         </header>
 
+        <!-- MY WAVE HERO CARD -->
+        <div id="wave-card" class="wave-card">
+          <div class="wave-orb" aria-hidden="true"></div>
+          <div class="wave-orb orb-2" aria-hidden="true"></div>
+          <div class="wave-card-content">
+            <div class="wave-card-top">
+              <span class="wave-pill">Моя волна</span>
+              <button id="btn-wave-settings" class="wave-tune-btn" type="button">
+                <svg viewBox="0 0 24 24" class="ico"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                <span>Настроить</span>
+              </button>
+            </div>
+            <div class="wave-card-main">
+              <button id="btn-wave-play" class="wave-play-btn" type="button" aria-label="Запустить Мою волну">
+                <svg viewBox="0 0 24 24" class="ico"><path d="M8 5v14l11-7z"/></svg>
+              </button>
+              <div class="wave-card-text">
+                <div id="wave-card-title" class="wave-card-title">Моя волна</div>
+                <div id="wave-card-sub" class="wave-card-sub">По вкусу • подстраивается под тебя</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="search-row">
           <div class="search-box">
             <svg viewBox="0 0 24 24" class="ico muted"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
@@ -157,12 +181,12 @@
 
         <div class="glass-card info-card">
           <div class="info-card-head">
-            <span class="badge yandex">Как это работает</span>
+            <span class="badge yandex">Как перенести без сторонних сервисов</span>
           </div>
           <p class="small-text">
-            1. Экспортируй список треков плейлиста из Яндекс Музыки в <strong>CSV</strong>, <strong>JSON</strong> (через сервис переноса плейлистов или экспорт списка) либо скопируй списком вида <code>Исполнитель - Название</code>.<br />
-            2. Загрузи файл или вставь текст ниже — Sonora создаст плейлист и <strong>автоматически свяжет</strong> треки с твоими локальными MP3/M4A/FLAC.<br />
-            3. Недостающие треки можно привязать позже в 1 касание — при добавлении новых файлов совпадения ищутся автоматически.
+            1. <strong>Прямо из браузера:</strong> открой плейлист на <code>music.yandex.ru</code>, выдели треки мышкой → скопируй → вставь в поле ниже (Sonora сама распознает названия, артистов и длительность).<br />
+            2. <strong>Или файлом:</strong> загрузи <code>.m3u</code> / <code>.m3u8</code> (из любого плеера на Android/ПК), <code>.csv</code>, <code>.json</code> или обычный список <code>Исполнитель - Название</code>.<br />
+            3. Добавь свои локальные аудиофайлы во вкладке «Медиатека» — Sonora <strong>автоматически свяжет</strong> их с плейлистами.
           </p>
         </div>
 
@@ -173,13 +197,13 @@
           <div class="import-file-row">
             <button id="btn-pick-import-file" class="pill-btn primary full" type="button">
               <svg viewBox="0 0 24 24" class="ico"><path d="M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z"/></svg>
-              <span>Загрузить файл CSV / JSON / TXT</span>
+              <span>Загрузить M3U / CSV / JSON / TXT</span>
             </button>
           </div>
 
-          <div class="divider-label"><span>или вставь список вручную</span></div>
+          <div class="divider-label"><span>или вставь скопированные треки</span></div>
 
-          <textarea id="import-textarea" class="text-area" rows="6" placeholder="Исполнитель - Название трека&#10;Кино - Группа крови&#10;Zivert - Life&#10;или вставь содержимое CSV / JSON..."></textarea>
+          <textarea id="import-textarea" class="text-area" rows="6" placeholder="Вставь треки, скопированные прямо со страницы Яндекс Музыки,&#10;или по одной строке:&#10;Кино - Группа крови&#10;Zivert - Life"></textarea>
 
           <div class="form-actions">
             <button id="btn-run-import" class="pill-btn primary full" type="button">Импортировать и сопоставить</button>
@@ -279,6 +303,7 @@
         </button>
         <div class="np-top-center">
           <span class="np-grabber"></span>
+          <button id="np-wave-badge" class="wave-live-badge hidden" type="button">Моя волна</button>
           <span id="np-sleep-badge" class="sleep-badge hidden"></span>
         </div>
         <div class="np-top-actions">
@@ -305,15 +330,23 @@
         </div>
       </div>
 
-      <!-- Track Meta + Mode Toggle -->
+      <!-- Track Meta + Like/Dislike + Lyrics Toggle -->
       <div class="np-meta-row">
         <div class="np-meta-text">
           <h2 id="np-title">Название трека</h2>
           <p id="np-artist">Исполнитель</p>
         </div>
-        <button id="np-lyrics-toggle" class="icon-btn pill-icon" type="button" aria-label="Текст песни" title="Текст песни">
-          <svg viewBox="0 0 24 24" class="ico"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-3 10H7v-2h10v2zm-4 3H7v-2h6v2zm4-6H7V7h10v2z"/></svg>
-        </button>
+        <div class="np-meta-actions">
+          <button id="np-dislike-btn" class="icon-btn pill-icon" type="button" aria-label="Не предлагать в Волне" title="Не предлагать в Волне">
+            <svg viewBox="0 0 24 24" class="ico"><path d="M15 3H6c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09.23-.14.47-.14.73v2c0 1.1.9 2 2 2h6.31l-.95 4.57-.03.32c0 .41.17.79.44 1.06L9.83 23l6.59-6.59c.36-.36.58-.86.58-1.41V5c0-1.1-.9-2-2-2zm4 0v12h4V3h-4z"/></svg>
+          </button>
+          <button id="np-like-btn" class="icon-btn pill-icon" type="button" aria-label="Нравится" title="Нравится">
+            <svg viewBox="0 0 24 24" class="ico"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+          </button>
+          <button id="np-lyrics-toggle" class="icon-btn pill-icon" type="button" aria-label="Текст песни" title="Текст песни">
+            <svg viewBox="0 0 24 24" class="ico"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-3 10H7v-2h10v2zm-4 3H7v-2h6v2zm4-6H7V7h10v2z"/></svg>
+          </button>
+        </div>
       </div>
 
       <!-- Scrubber -->
@@ -350,7 +383,7 @@
   <!-- Hidden File Inputs -->
   <input id="file-audio-input" type="file" accept="audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg" multiple class="hidden" />
   <input id="file-single-audio-input" type="file" accept="audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg" class="hidden" />
-  <input id="file-import-input" type="file" accept=".csv,.tsv,.json,.txt,text/csv,application/json,text/plain" class="hidden" />
+  <input id="file-import-input" type="file" accept=".m3u,.m3u8,.csv,.tsv,.json,.txt,text/csv,application/json,text/plain" class="hidden" />
   <input id="file-cover-input" type="file" accept="image/*" class="hidden" />
   <input id="file-lyrics-input" type="file" accept=".lrc,.txt,text/plain" class="hidden" />
 

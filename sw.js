@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sonora-pwa-v2';
+const CACHE_NAME = 'sonora-pwa-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const ASSETS = [
   './js/db.js',
   './js/tags.js',
   './js/yandex-import.js',
+  './js/wave.js',
   './js/player.js',
   './js/app.js',
   './icons/icon-192.png',

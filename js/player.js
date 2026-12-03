@@ -1,6 +1,7 @@
 /**
  * Core HTML5 Audio Player Engine with Queue, Shuffle, Repeat,
- * Sleep Timer, and iOS Lock Screen / Control Center (Media Session API).
+ * Sleep Timer, "Моя волна" (infinite adaptive mode), play/skip stats,
+ * and iOS Lock Screen / Control Center (Media Session API).
  */
 
 import { getAudioBlob, getSetting, setSetting } from './db.js';
@@ -23,6 +24,16 @@ export class PlayerEngine extends EventTarget {
     this.shuffle = false;
     this.repeat = 'off';   // 'off' | 'all' | 'one'
 
+    // "Моя волна" state
+    this.waveActive = false;
+    this.waveConfig = { mode: 'taste', mood: 'any' };
+    this.waveSeedTrackId = null;
+    this.waveSessionPenalties = new Map();
+    this.waveRefillProvider = null; // async/sync callback(neededCount) => trackId[]
+
+    // Track completion / skip telemetry for local taste learning
+    this._currentTrackCountedAsPlay = false;
+
     this.sleepTimerId = null;
     this.sleepEndsAt = null;
 
@@ -34,6 +45,11 @@ export class PlayerEngine extends EventTarget {
     this.setLibrary(tracks);
     this.shuffle = Boolean(await getSetting('shuffle', false));
     this.repeat = (await getSetting('repeat', 'off')) || 'off';
+    const savedWaveConfig = await getSetting('waveConfig', null);
+    if (savedWaveConfig && typeof savedWaveConfig === 'object') {
+      this.waveConfig = { mode: savedWaveConfig.mode || 'taste', mood: savedWaveConfig.mood || 'any' };
+    }
+
     const savedQueue = await getSetting('queue', []);
     const savedTrackId = await getSetting('currentTrackId', null);
 
@@ -47,6 +63,16 @@ export class PlayerEngine extends EventTarget {
         this.currentTrack = this.tracksById.get(this.queue[0]) || null;
       }
     }
+    this._emit('state');
+  }
+
+  setWaveRefillProvider(fn) {
+    this.waveRefillProvider = fn;
+  }
+
+  setWaveConfig(config) {
+    this.waveConfig = { ...this.waveConfig, ...config };
+    setSetting('waveConfig', this.waveConfig).catch(() => {});
     this._emit('state');
   }
 
@@ -81,10 +107,20 @@ export class PlayerEngine extends EventTarget {
     });
 
     this.audio.addEventListener('timeupdate', () => {
-      this._emit('time', {
-        currentTime: this.audio.currentTime || 0,
-        duration: this.getDuration()
-      });
+      const currentTime = this.audio.currentTime || 0;
+      const duration = this.getDuration();
+
+      // Count as a genuine listen once user passes 60% or 35 seconds
+      if (
+        this.currentTrack &&
+        !this._currentTrackCountedAsPlay &&
+        ((duration > 0 && currentTime / duration >= 0.6) || currentTime >= 35)
+      ) {
+        this._currentTrackCountedAsPlay = true;
+        this._emit('track-completed', { trackId: this.currentTrack.id });
+      }
+
+      this._emit('time', { currentTime, duration });
     });
 
     this.audio.addEventListener('loadedmetadata', () => {
@@ -96,7 +132,12 @@ export class PlayerEngine extends EventTarget {
     });
 
     this.audio.addEventListener('ended', () => {
+      if (this.currentTrack && !this._currentTrackCountedAsPlay) {
+        this._currentTrackCountedAsPlay = true;
+        this._emit('track-completed', { trackId: this.currentTrack.id });
+      }
       if (this.repeat === 'one') {
+        this._currentTrackCountedAsPlay = false;
         this.audio.currentTime = 0;
         this.audio.play().catch(() => {});
       } else {
@@ -157,7 +198,7 @@ export class PlayerEngine extends EventTarget {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: this.currentTrack.title || 'Без названия',
         artist: this.currentTrack.artist || 'Неизвестный исполнитель',
-        album: this.currentTrack.album || 'Sonora',
+        album: this.waveActive ? 'Моя волна • Sonora' : (this.currentTrack.album || 'Sonora'),
         artwork
       });
     } catch {
@@ -201,6 +242,8 @@ export class PlayerEngine extends EventTarget {
   }
 
   async playTrackFromList(trackId, listIds = null) {
+    this.waveActive = false;
+    this.waveSeedTrackId = null;
     if (Array.isArray(listIds) && listIds.length > 0) {
       this.queue = listIds.filter((id) => this.tracksById.has(id));
     } else if (!this.queue.includes(trackId)) {
@@ -212,6 +255,39 @@ export class PlayerEngine extends EventTarget {
     await this._loadAndPlayIndex(idx, true);
   }
 
+  async startWave(initialIds, { seedTrackId = null } = {}) {
+    if (!Array.isArray(initialIds) || initialIds.length === 0) return;
+    this.waveActive = true;
+    this.waveSeedTrackId = seedTrackId;
+    this.waveSessionPenalties.clear();
+    this.queue = initialIds.filter((id) => this.tracksById.has(id));
+    if (this.queue.length === 0) return;
+    await this._loadAndPlayIndex(0, true);
+  }
+
+  _ensureWaveBuffer() {
+    if (!this.waveActive || !this.waveRefillProvider) return;
+    const remaining = this.queue.length - 1 - this.currentIndex;
+    if (remaining >= 4) return;
+    const extra = this.waveRefillProvider(8) || [];
+    if (extra.length > 0) {
+      this.queue.push(...extra.filter((id) => this.tracksById.has(id)));
+      // Keep history trim so queue stays snappy during long sessions
+      if (this.currentIndex > 25) {
+        const drop = this.currentIndex - 15;
+        this.queue.splice(0, drop);
+        this.currentIndex -= drop;
+      }
+      this._persistQueue();
+    }
+  }
+
+  recordSessionArtistPenalty(artist) {
+    const key = String(artist || '').toLowerCase().replace(/ё/g, 'е').split(/[,&]|feat\.?|ft\.?/i)[0].trim();
+    if (!key) return;
+    this.waveSessionPenalties.set(key, (this.waveSessionPenalties.get(key) || 0) + 1);
+  }
+
   async _loadAndPlayIndex(index, autoPlay = true) {
     if (index < 0 || index >= this.queue.length) return;
     const trackId = this.queue[index];
@@ -220,6 +296,7 @@ export class PlayerEngine extends EventTarget {
 
     this.currentIndex = index;
     this.currentTrack = track;
+    this._currentTrackCountedAsPlay = false;
 
     const blob = await getAudioBlob(trackId);
     if (!blob) {
@@ -235,6 +312,7 @@ export class PlayerEngine extends EventTarget {
       setTimeout(() => URL.revokeObjectURL(oldUrl), 1500);
     }
 
+    this._ensureWaveBuffer();
     this._updateMediaSessionMetadata();
     this._persistQueue();
     this._emit('state');
@@ -300,6 +378,7 @@ export class PlayerEngine extends EventTarget {
     this.currentTrack = null;
     this.currentIndex = -1;
     this.isPlaying = false;
+    this.waveActive = false;
     this._updateMediaSessionMetadata();
     this._emit('state');
   }
@@ -316,7 +395,25 @@ export class PlayerEngine extends EventTarget {
   async next(fromEnded = false) {
     if (this.queue.length === 0) return;
 
-    if (this.shuffle && this.queue.length > 1) {
+    // Detect early manual skip (<25% played) for local Wave learning
+    if (!fromEnded && this.currentTrack && !this._currentTrackCountedAsPlay) {
+      const dur = this.getDuration();
+      const cur = this.audio.currentTime || 0;
+      if (cur > 1.5 && (dur === 0 || cur / dur < 0.28)) {
+        this._emit('track-skipped', { trackId: this.currentTrack.id });
+      }
+    }
+
+    if (this.waveActive) {
+      this._ensureWaveBuffer();
+      const nextIdx = this.currentIndex + 1;
+      if (nextIdx < this.queue.length) {
+        await this._loadAndPlayIndex(nextIdx, true);
+        return;
+      }
+    }
+
+    if (this.shuffle && !this.waveActive && this.queue.length > 1) {
       let nextIdx = this.currentIndex;
       while (nextIdx === this.currentIndex) {
         nextIdx = Math.floor(Math.random() * this.queue.length);
@@ -381,7 +478,7 @@ export class PlayerEngine extends EventTarget {
 
   removeFromQueue(index) {
     if (index < 0 || index >= this.queue.length) return;
-    if (index === this.currentIndex) return; // keep currently playing track
+    if (index === this.currentIndex) return;
     this.queue.splice(index, 1);
     if (index < this.currentIndex) this.currentIndex--;
     this._persistQueue();
