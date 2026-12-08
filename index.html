@@ -181,23 +181,23 @@
 
         <div class="glass-card info-card">
           <div class="info-card-head">
-            <span class="badge yandex">Как перенести без сторонних сервисов</span>
+            <span class="badge yandex">Полный перенос из Яндекс Музыки и Android</span>
           </div>
           <p class="small-text">
-            1. <strong>Прямо из браузера:</strong> открой плейлист на <code>music.yandex.ru</code>, выдели треки мышкой → скопируй → вставь в поле ниже (Sonora сама распознает названия, артистов и длительность).<br />
-            2. <strong>Или файлом:</strong> загрузи <code>.m3u</code> / <code>.m3u8</code> (из любого плеера на Android/ПК), <code>.csv</code>, <code>.json</code> или обычный список <code>Исполнитель - Название</code>.<br />
-            3. Добавь свои локальные аудиофайлы во вкладке «Медиатека» — Sonora <strong>автоматически свяжет</strong> их с плейлистами.
+            1. <strong>Через Android-приложение Yandex2Sonora:</strong> собери пакет <code>sonora-bundle.zip</code> (или открой Wi-Fi QR на iPhone) и выбери его кнопкой ниже — Sonora сама распакует треки, плейлисты, ❤️ «Мне нравится» и настроения для «Моей волны».<br />
+            2. <strong>Из браузера:</strong> скопируй треки прямо со страницы <code>music.yandex.ru</code> и вставь в поле ниже.<br />
+            3. <strong>Файлом:</strong> поддерживаются <code>.zip</code>, <code>.json</code>, <code>.csv</code>, <code>.m3u</code> / <code>.m3u8</code> и текстовый список.
           </p>
         </div>
 
         <div class="glass-card form-card">
-          <label class="field-label" for="import-pl-name">Название плейлиста (необязательно для CSV/JSON)</label>
+          <label class="field-label" for="import-pl-name">Название плейлиста (необязательно для ZIP/CSV/JSON)</label>
           <input id="import-pl-name" class="text-input" type="text" placeholder="Например: Мне нравится (Яндекс Музыка)" />
 
           <div class="import-file-row">
             <button id="btn-pick-import-file" class="pill-btn primary full" type="button">
               <svg viewBox="0 0 24 24" class="ico"><path d="M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z"/></svg>
-              <span>Загрузить M3U / CSV / JSON / TXT</span>
+              <span>Загрузить пакет ZIP / JSON / CSV / M3U</span>
             </button>
           </div>
 
@@ -383,7 +383,7 @@
   <!-- Hidden File Inputs -->
   <input id="file-audio-input" type="file" accept="audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg" multiple class="hidden" />
   <input id="file-single-audio-input" type="file" accept="audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg" class="hidden" />
-  <input id="file-import-input" type="file" accept=".m3u,.m3u8,.csv,.tsv,.json,.txt,text/csv,application/json,text/plain" class="hidden" />
+  <input id="file-import-input" type="file" accept=".zip,.sonora,.m3u,.m3u8,.csv,.tsv,.json,.txt,application/zip,text/csv,application/json,text/plain" class="hidden" />
   <input id="file-cover-input" type="file" accept="image/*" class="hidden" />
   <input id="file-lyrics-input" type="file" accept=".lrc,.txt,text/plain" class="hidden" />
 

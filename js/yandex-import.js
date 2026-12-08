@@ -358,6 +358,8 @@ function parseCSVPlaylists(text, fallbackName) {
   let artistCol = findCol(['artist name', 'artist', 'artists', 'исполнитель', 'артист', 'автор']);
   let albumCol = findCol(['album name', 'album', 'альбом']);
   let playlistCol = findCol(['playlist name', 'playlist', 'плейлист']);
+  let genreCol = findCol(['genre', 'жанр']);
+  let likedCol = findCol(['liked', 'favorite', 'нравится']);
 
   const hasHeader = titleCol !== -1 || artistCol !== -1;
   const startRow = hasHeader ? 1 : 0;
@@ -379,6 +381,9 @@ function parseCSVPlaylists(text, fallbackName) {
     const artist = artistCol >= 0 ? (r[artistCol] || '').trim() : '';
     const album = albumCol >= 0 ? (r[albumCol] || '').trim() : '';
     const plName = (playlistCol >= 0 ? (r[playlistCol] || '').trim() : '') || fallbackName;
+    const genre = genreCol >= 0 ? (r[genreCol] || '').trim() : '';
+    const likedVal = likedCol >= 0 ? (r[likedCol] || '').trim().toLowerCase() : '';
+    const liked = likedVal === '1' || likedVal === 'true' || likedVal === 'yes' || likedVal === 'да';
 
     if (!title && !artist) continue;
     if (!byPlaylist.has(plName)) byPlaylist.set(plName, []);
@@ -387,6 +392,8 @@ function parseCSVPlaylists(text, fallbackName) {
       title: title || artist,
       artist: artist || 'Неизвестный исполнитель',
       album,
+      genre,
+      liked,
       trackId: null
     });
   }
@@ -427,6 +434,12 @@ function extractTrackFromJSONObject(obj) {
     title: String(title || artist).trim(),
     artist: String(artist || 'Неизвестный исполнитель').trim(),
     album: String(album || '').trim(),
+    genre: String(t.genre || '').trim(),
+    mood: String(t.mood || '').trim(),
+    liked: Boolean(t.liked),
+    bundlePath: String(t.bundlePath || '').trim(),
+    fileName: String(t.fileName || '').trim(),
+    durationSec: Number(t.durationSec || 0) || 0,
     trackId: null
   };
 }
@@ -434,7 +447,7 @@ function extractTrackFromJSONObject(obj) {
 function parseJSONPlaylists(data, fallbackName) {
   const now = Date.now();
 
-  // Case 1: Sonora backup or multi-playlist array: { playlists: [...] }
+  // Case 1: Sonora backup / Yandex2Sonora export: { playlists: [...] }
   if (data && typeof data === 'object' && Array.isArray(data.playlists)) {
     return data.playlists
       .map((pl, idx) => {
@@ -444,6 +457,7 @@ function parseJSONPlaylists(data, fallbackName) {
           id: generateId('pl'),
           name: pl.name || pl.title || `${fallbackName} ${idx + 1}`,
           source: pl.source || 'yandex',
+          isLikes: Boolean(pl.isLikes),
           createdAt: now + idx,
           updatedAt: now + idx,
           items

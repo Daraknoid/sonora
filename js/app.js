@@ -11,7 +11,8 @@ import {
   requestPersistentStorage
 } from './db.js';
 import { parseAudioFile, parseLyrics, resizeImageBlobToDataUrl } from './tags.js';
-import { parseImportInput, rematchAllPlaylists, findBestLocalMatch } from './yandex-import.js';
+import { parseImportInput, rematchAllPlaylists, findBestLocalMatch, normalizeText } from './yandex-import.js';
+import { parseZipBundle } from './sonora-bundle.js';
 import { generateWaveBatch, getWaveSummaryLabel, WAVE_MODES, WAVE_MOODS } from './wave.js';
 import { PlayerEngine } from './player.js';
 
@@ -261,10 +262,15 @@ function bindUI() {
     e.target.value = '';
     if (!file) return;
     try {
-      const text = await file.text();
-      await runYandexImport(text, file.name);
+      const lower = file.name.toLowerCase();
+      if (lower.endsWith('.zip') || lower.endsWith('.sonora') || file.type === 'application/zip') {
+        await importSonoraZipBundle(file);
+      } else {
+        const text = await file.text();
+        await runYandexImport(text, file.name);
+      }
     } catch (err) {
-      showToast(err.message || 'Ошибка чтения файла');
+      showToast(err.message || 'Ошибка чтения файла', 3600);
     }
   });
 
@@ -691,6 +697,204 @@ function renderLibrary() {
 
 // ---------- Playlists Rendering & Yandex Import ----------
 
+async function enrichMatchedTrack(track, item) {
+  let dirty = false;
+  const next = { ...track };
+  if (item.liked && !next.liked) {
+    next.liked = true;
+    next.disliked = false;
+    dirty = true;
+  }
+  if (item.mood && item.mood !== 'any' && (!next.mood || next.mood === 'any')) {
+    next.mood = item.mood;
+    dirty = true;
+  }
+  if (item.genre && !next.genre) {
+    next.genre = item.genre;
+    dirty = true;
+  }
+  if (dirty) {
+    await updateTrackMeta(next);
+  }
+}
+
+async function importSonoraZipBundle(zipFile) {
+  openModal(`
+    <h3 class="modal-title">Импорт пакета Sonora</h3>
+    <p id="zip-progress-text" class="small-text muted-text">Читаю оглавление архива ${esc(zipFile.name)}...</p>
+  `);
+  const setZipStatus = (msg) => {
+    const el = $('zip-progress-text');
+    if (el) el.textContent = msg;
+  };
+
+  try {
+    const entries = await parseZipBundle(zipFile);
+    if (entries.length === 0) {
+      throw new Error('Архив пуст.');
+    }
+
+    // 1. Look for sonora-export.json (or any playlist JSON/CSV)
+    const manifestEntry = entries.find((e) => e.name.toLowerCase().endsWith('sonora-export.json'))
+      || entries.find((e) => e.name.toLowerCase().endsWith('.json'));
+    const csvEntry = entries.find((e) => e.name.toLowerCase().endsWith('.csv'));
+
+    let manifest = null;
+    if (manifestEntry) {
+      try {
+        manifest = JSON.parse(await manifestEntry.getText());
+      } catch {
+        manifest = null;
+      }
+    }
+
+    const catalogByPath = new Map();
+    if (manifest && Array.isArray(manifest.audioCatalog)) {
+      for (const rec of manifest.audioCatalog) {
+        if (rec?.bundlePath) catalogByPath.set(rec.bundlePath, rec);
+      }
+    }
+
+    // Build deduplication index of already-imported tracks
+    const existingByFileKey = new Map();
+    const existingByTitleArtist = new Map();
+    for (const t of state.tracks) {
+      if (t.fileName) existingByFileKey.set(`${t.fileName.toLowerCase()}::${t.size || 0}`, t);
+      const taKey = `${normalizeText(t.artist)}::${normalizeText(t.title)}`;
+      if (taKey !== '::') existingByTitleArtist.set(taKey, t);
+    }
+
+    // 2. Extract and save audio entries one-by-one (low RAM on iOS)
+    const audioEntries = entries.filter((e) => e.isAudio);
+    const trackIdByBundlePath = new Map();
+    let addedAudio = 0;
+    let reusedAudio = 0;
+
+    for (let i = 0; i < audioEntries.length; i++) {
+      const entry = audioEntries[i];
+      const cat = catalogByPath.get(entry.name) || null;
+      const fileName = cat?.fileName || entry.name.split('/').pop() || `track_${i + 1}.mp3`;
+      setZipStatus(`Распаковка аудио (${i + 1} / ${audioEntries.length}): ${fileName}`);
+
+      // Check existing duplicate first
+      const fileKey = `${fileName.toLowerCase()}::${entry.uncompSize || 0}`;
+      const taKey = cat ? `${normalizeText(cat.artist)}::${normalizeText(cat.title)}` : '';
+      const existing = existingByFileKey.get(fileKey) || (taKey && taKey !== '::' ? existingByTitleArtist.get(taKey) : null);
+
+      if (existing) {
+        trackIdByBundlePath.set(entry.name, existing.id);
+        reusedAudio++;
+        if (cat) await enrichMatchedTrack(existing, cat);
+        continue;
+      }
+
+      try {
+        const blob = await entry.getBlob(cat?.mimeType || '');
+        const fileObj = new File([blob], fileName, { type: blob.type || cat?.mimeType || 'audio/mpeg' });
+        const tags = await parseAudioFile(fileObj);
+
+        const cleanTitle = (tags.title && tags.title !== fileName.replace(/\.[^/.]+$/, ''))
+          ? tags.title
+          : (cat?.title || tags.title || fileName);
+        const cleanArtist = (tags.artist && tags.artist !== 'Неизвестный исполнитель')
+          ? tags.artist
+          : (cat?.artist || tags.artist || 'Неизвестный исполнитель');
+        const cleanAlbum = tags.album || cat?.album || '';
+
+        const trackMeta = {
+          id: generateId('trk'),
+          title: cleanTitle,
+          artist: cleanArtist,
+          album: cleanAlbum,
+          lyrics: tags.lyrics || '',
+          coverDataUrl: tags.coverDataUrl || '',
+          duration: tags.duration || cat?.durationSec || 0,
+          genre: cat?.genre || '',
+          mood: cat?.mood && cat.mood !== 'any' ? cat.mood : 'any',
+          liked: Boolean(cat?.liked),
+          disliked: false,
+          fileName,
+          mimeType: fileObj.type || 'audio/mpeg',
+          size: blob.size || entry.uncompSize || 0,
+          createdAt: Date.now() + i
+        };
+
+        await saveTrack(trackMeta, blob);
+        trackIdByBundlePath.set(entry.name, trackMeta.id);
+        existingByFileKey.set(`${fileName.toLowerCase()}::${trackMeta.size}`, trackMeta);
+        existingByTitleArtist.set(`${normalizeText(trackMeta.artist)}::${normalizeText(trackMeta.title)}`, trackMeta);
+        addedAudio++;
+      } catch (err) {
+        console.error('Bundle audio import failed:', entry.name, err);
+      }
+    }
+
+    await reloadData();
+
+    // 3. Import playlists from manifest JSON (or fallback CSV)
+    let importedPlaylists = [];
+    if (manifest) {
+      setZipStatus('Импортирую плейлисты и связываю треки...');
+      importedPlaylists = parseImportInput(JSON.stringify(manifest), manifestEntry.name, '');
+    } else if (csvEntry) {
+      setZipStatus('Импортирую плейлисты из CSV...');
+      importedPlaylists = parseImportInput(await csvEntry.getText(), csvEntry.name, '');
+    }
+
+    let totalItems = 0;
+    let totalMatched = 0;
+
+    for (const pl of importedPlaylists) {
+      const enrichedItems = [];
+      for (const item of pl.items) {
+        totalItems++;
+        let matchedId = item.bundlePath ? (trackIdByBundlePath.get(item.bundlePath) || null) : null;
+        if (!matchedId) {
+          const hit = findBestLocalMatch(item, state.tracks);
+          if (hit) {
+            matchedId = hit.track.id;
+            await enrichMatchedTrack(hit.track, item);
+          }
+        }
+        if (matchedId) totalMatched++;
+        enrichedItems.push({ ...item, trackId: matchedId });
+      }
+      pl.items = enrichedItems;
+
+      // Update existing playlist with same name + source instead of creating duplicates
+      const samePl = state.playlists.find((p) => p.name === pl.name && p.source === pl.source);
+      if (samePl) {
+        pl.id = samePl.id;
+        pl.createdAt = samePl.createdAt;
+      }
+      await savePlaylist(pl);
+    }
+
+    await reloadData();
+    await runAutoRematch(false);
+    renderAll();
+    updateStorageInfo();
+    closeModal();
+
+    if (importedPlaylists.length > 0) {
+      state.openPlaylistId = importedPlaylists.length === 1 ? importedPlaylists[0].id : null;
+      renderPlaylists();
+      switchTab('playlists');
+    } else {
+      switchTab('library');
+    }
+
+    const parts = [];
+    if (addedAudio > 0) parts.push(`треков: +${addedAudio}`);
+    if (reusedAudio > 0) parts.push(`уже в медиатеке: ${reusedAudio}`);
+    if (importedPlaylists.length > 0) parts.push(`плейлистов: ${importedPlaylists.length} (связано ${totalMatched}/${totalItems})`);
+    showToast(`Пакет импортирован • ${parts.join(' • ') || 'готово'}`, 4500);
+  } catch (err) {
+    closeModal();
+    throw err;
+  }
+}
+
 async function runYandexImport(rawText, fileName) {
   const customName = $('import-pl-name').value || '';
   const imported = parseImportInput(rawText, fileName, customName);
@@ -698,21 +902,25 @@ async function runYandexImport(rawText, fileName) {
   let totalMatched = 0;
 
   for (const pl of imported) {
-    pl.items = pl.items.map((item) => {
+    const mappedItems = [];
+    for (const item of pl.items) {
       totalItems++;
       const hit = findBestLocalMatch(item, state.tracks);
       if (hit) {
         totalMatched++;
-        return { ...item, trackId: hit.track.id };
+        await enrichMatchedTrack(hit.track, item);
+        mappedItems.push({ ...item, trackId: hit.track.id });
+      } else {
+        mappedItems.push(item);
       }
-      return item;
-    });
+    }
+    pl.items = mappedItems;
     await savePlaylist(pl);
   }
 
   await reloadData();
   state.openPlaylistId = imported.length === 1 ? imported[0].id : null;
-  renderPlaylists();
+  renderAll();
   switchTab('playlists');
   showToast(`Импортировано: ${imported.length} плейлист(ов), ${totalItems} треков (найдено файлов: ${totalMatched})`, 3600);
 }
